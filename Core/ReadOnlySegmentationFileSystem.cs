@@ -6,6 +6,7 @@ using Microsoft.VisualBasic;
 using NaturalSort.Extension;
 using System.IO.Enumeration;
 using System.IO.MemoryMappedFiles;
+using System.Runtime.CompilerServices;
 
 namespace ROSegVFS.Core
 {
@@ -44,12 +45,7 @@ namespace ROSegVFS.Core
 
         private static FileAttribute GetAttribute(bool isDirectory)
         {
-            var attr = FileAttribute.ReadOnly;
-            if (isDirectory)
-            {
-                attr |= FileAttribute.Directory;
-            }
-            return attr;
+            return isDirectory ? FileAttribute.Directory : FileAttribute.Normal;
         }
 
         private Fsp.Interop.FileInfo GetFileInfoFromNode(FileNode node, bool isDirectory)
@@ -175,15 +171,18 @@ namespace ROSegVFS.Core
             unsafe
             {
                 byte* basePtr = null;
-                accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref basePtr);
                 try
                 {
-                    System.Buffer.MemoryCopy(basePtr + Offset, (void*)Buffer, count, count);
+                    accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref basePtr);
+                    System.Buffer.MemoryCopy(basePtr + accessor.PointerOffset + Offset, (void*)Buffer, count, count);
                     BytesTransferred = count;
                 }
                 finally
                 {
-                    accessor.SafeMemoryMappedViewHandle.ReleasePointer();
+                    if (basePtr != null)
+                    {
+                        accessor.SafeMemoryMappedViewHandle.ReleasePointer();
+                    }
                 }
             }
             return STATUS_SUCCESS;
