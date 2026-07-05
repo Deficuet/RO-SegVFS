@@ -1,6 +1,6 @@
 # Read Only Segmentation Virtual File System
 
-将一些首尾相接的二进制文件以零复制的形式映射为多个单独的文件。默认服务挂载在`P:`盘
+基于WinFsp用户态虚拟文件系统，将一些首尾相接的二进制文件以零复制的形式映射为多个单独的文件
 
 ## NuGet Dependencies
 - `Newtonsoft.Json` `13.0.4`
