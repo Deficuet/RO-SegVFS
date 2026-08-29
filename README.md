@@ -1,6 +1,6 @@
-# Read Only Segmentation Virtual File System
+# Read Only Virtual File System Template
 
-基于WinFsp用户态虚拟文件系统，将一些首尾相接的二进制文件以零复制的形式映射为多个单独的文件
+基于WinFsp用户态只读虚拟文件系统框架
 
 ## NuGet Dependencies
 - `Newtonsoft.Json` `13.0.4`
