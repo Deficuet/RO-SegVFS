@@ -1,87 +1,33 @@
-﻿using ROSegVFS.Data;
-using ROSegVFS.Utils;
-using Fsp;
+﻿using Fsp;
 using Fsp.Interop;
-using Microsoft.VisualBasic;
-using NaturalSort.Extension;
-using System.IO.Enumeration;
-using System.IO.MemoryMappedFiles;
-using System.Runtime.CompilerServices;
+using Microsoft.Win32.SafeHandles;
+using ROVFS.Data;
+using ROVFS.Utils;
+using System.ComponentModel;
 
-namespace ROSegVFS.Core
+namespace ROVFS.Core
 {
-    public class ReadOnlySegmentationFileSystem(
-        string label,
-        FileSystemManager fsMgr) : FileSystemBase
+    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView> : FileSystemBase
+        where TFileEntry : FileEntryBase
+        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
     {
         private const int ALLOCATION_UNIT = 4096;
 
-        private readonly string _label = label;
-        private readonly FileSystemManager _fsMgr = fsMgr;
-
-        private readonly Dictionary<string, Dictionary<string, MemoryMappedFile>> hostFileMap = [];
-
-        private MemoryMappedFile GetHostFileMMF(FileNode.FileEntry entry)
+        private static FileAttributes GetFileAttributes(bool isDirectory)
         {
-            if (!hostFileMap.TryGetValue(entry.PackageName, out var mmfMap))
-            {
-                mmfMap = [];
-                hostFileMap.Add(entry.PackageName, mmfMap);
-            }
-            if (!mmfMap.TryGetValue(entry.ResName, out var mmf))
-            {
-                var hostPath = Path.Combine(_fsMgr.HostFileRoot, entry.PackageName, entry.ResName);
-                mmf = MemoryMappedFile.CreateFromFile(hostPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
-                mmfMap.Add(entry.ResName, mmf);
-            }
-            return mmf;
+            return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
         }
 
-        private MemoryMappedViewAccessor GetMemoryViewAccessor(FileNode.FileEntry entry)
-        {
-            var mmf = GetHostFileMMF(entry);
-            return mmf.CreateViewAccessor(entry.FileOffset, entry.FileSize, MemoryMappedFileAccess.Read);
-        }
+        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView> _fsMgr;
 
-        private static FileAttribute GetAttribute(bool isDirectory)
+        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView> fileSystemManager)
         {
-            return isDirectory ? FileAttribute.Directory : FileAttribute.Normal;
-        }
-
-        private Fsp.Interop.FileInfo GetFileInfoFromNode(FileNode node, bool isDirectory)
-        {
-            var info = new Fsp.Interop.FileInfo()
-            {
-                FileAttributes = (uint)GetAttribute(isDirectory),
-                ReparseTag = 0,
-                HardLinks = 0,
-                EaSize = 0,
-                IndexNumber = node.IndexNumber
-            };
-            if (node is FileNode.FileEntry entry)
-            {
-                info.AllocationSize = (ulong)entry.FileSize;
-                info.FileSize = (ulong)entry.FileSize;
-                info.CreationTime = _fsMgr.PackageTimestampMap[entry.PackageName];
-                info.LastAccessTime = _fsMgr.PackageTimestampMap[entry.PackageName];
-                info.LastWriteTime = _fsMgr.PackageTimestampMap[entry.PackageName];
-                info.ChangeTime = _fsMgr.PackageTimestampMap[entry.PackageName];
-            }
-            else
-            {
-                info.AllocationSize = 0;
-                info.FileSize = 0;
-                info.CreationTime = _fsMgr.GlobalTimestamp;
-                info.LastAccessTime = _fsMgr.GlobalTimestamp;
-                info.LastWriteTime = _fsMgr.GlobalTimestamp;
-                info.ChangeTime = _fsMgr.GlobalTimestamp;
-            }
-            return info;
+            _fsMgr = fileSystemManager;
         }
 
         public override int ExceptionHandler(Exception ex)
         {
-            Logging.LogE(_label, ex.Message);
+            _fsMgr.LogException(ex);
             int hresult = ex.HResult;
             if ((hresult & 0xFFFF0000) == 0x80070000)
             {
@@ -93,6 +39,10 @@ namespace ROSegVFS.Core
         public override int Init(object Host)
         {
             var host = Host as FileSystemHost;
+            if (host == null)
+            {
+                return STATUS_INVALID_PARAMETER;
+            }
             host.SectorSize = ALLOCATION_UNIT;
             host.SectorsPerAllocationUnit = 1;
             host.MaxComponentLength = 255;
@@ -104,7 +54,7 @@ namespace ROSegVFS.Core
             host.PostCleanupWhenModifiedOnly = true;
             host.PassQueryDirectoryPattern = true;
             host.FlushAndPurgeOnCleanup = true;
-            host.VolumeCreationTime = _fsMgr.GlobalTimestamp;
+            host.VolumeCreationTime = _fsMgr.GetVolumeCreationTime();
             host.VolumeSerialNumber = 0;
             return STATUS_SUCCESS;
         }
@@ -113,140 +63,178 @@ namespace ROSegVFS.Core
         {
             VolumeInfo = new VolumeInfo()
             {
-                TotalSize = _fsMgr.TotalSize,
+                TotalSize = _fsMgr.GetTotalSize(),
                 FreeSize = 0
             };
-            VolumeInfo.SetVolumeLabel(_label);
+            VolumeInfo.SetVolumeLabel(_fsMgr.GetVolumeLabel());
             return STATUS_SUCCESS;
         }
 
         public override int GetSecurityByName(string FileName, out uint FileAttributes, ref byte[] SecurityDescriptor)
         {
-            if (!_fsMgr.TryResolveNode(FileName, out var _, out var isDirectory))
+            if (!_fsMgr.TryCheckNodeExists(FileName, out var isDirectory))
             {
                 FileAttributes = 0;
-                return STATUS_NOT_FOUND;
+                return STATUS_OBJECT_NAME_NOT_FOUND;
             }
-            FileAttributes = (uint)GetAttribute(isDirectory);
+            FileAttributes = (uint)GetFileAttributes(isDirectory);
             if (SecurityDescriptor != null)
             {
-                SecurityDescriptor = isDirectory ? SecurityUtils.ReadOnlyDirectoryDescriptor : SecurityUtils.ReadOnlyFileDescriptor;
+                SecurityDescriptor = _fsMgr.GetSecurity(isDirectory);
             }
             return STATUS_SUCCESS;
         }
 
         public override int Open(
-            string FileName, uint CreateOptions, uint GrantedAccess, 
+            string FileName, uint CreateOptions, uint GrantedAccess,
             out object FileNode, out object FileDesc, out Fsp.Interop.FileInfo FileInfo, out string NormalizedName)
         {
             FileNode = default!;
             FileDesc = default!;
             FileInfo = default!;
             NormalizedName = default!;
-            if (!_fsMgr.TryResolveNode(FileName, out var node, out var isDirectory))
+            if ((GrantedAccess & (uint)FileAccess.Write) != 0)
             {
-                return STATUS_NOT_FOUND;
+                return STATUS_ACCESS_DENIED;
             }
-            FileNode = node;
-            FileInfo = GetFileInfoFromNode(node, isDirectory);
-            if (node is FileNode.FileEntry entry)
+            if (_fsMgr.TryResolveFile(FileName, out var fileNode))
             {
-                FileDesc = GetMemoryViewAccessor(entry);
+                FileNode = fileNode;
+                FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileNode);
+                if (_fsMgr.TryGetFileHandle(fileNode, out var handle, out var status))
+                {
+                    FileDesc = handle;
+                    return STATUS_SUCCESS;
+                }
+                else
+                {
+                    return status;
+                }
             }
-            return STATUS_SUCCESS;
+            if (_fsMgr.TryResolveDirectory(FileName, out var dirView))
+            {
+                FileNode = dirView;
+                FileInfo = _fsMgr.GetFileInfoFromDirectoryView(dirView);
+                FileDesc = null!;
+                return STATUS_SUCCESS;
+            }
+            return STATUS_OBJECTID_NOT_FOUND;
         }
 
-        public override int Read(object FileNode, object FileDesc, nint Buffer, ulong Offset, uint Length, out uint BytesTransferred)
+        public override int Read(object FileNode, object FileDesc, IntPtr Buffer, ulong Offset, uint Length, out uint BytesTransferred)
         {
             BytesTransferred = 0;
-            if (FileNode is not FileNode.FileEntry entry || FileDesc is not MemoryMappedViewAccessor accessor)
+            if (FileNode is null || FileDesc is null)
+            {
+                return STATUS_INVALID_PARAMETER;
+            }
+            if (FileNode is not TFileEntry entry || FileDesc is not SafeFileHandle handle)
             {
                 return STATUS_OBJECT_TYPE_MISMATCH;
             }
-            if (Offset >= (ulong)entry.FileSize)
+            if (handle.IsInvalid || handle.IsClosed)
+            {
+                return STATUS_INVALID_HANDLE;
+            }
+            ulong fileSize = (ulong)entry.GetFileSize();
+            ulong fileOffset = (ulong)entry.GetFileOffset();
+            if (Offset >= fileSize)
             {
                 return STATUS_SUCCESS;
             }
-            var count = (uint)Math.Min((ulong)entry.FileSize - Offset, Length);
-            unsafe
+            var count = (uint)Math.Min(fileSize - Offset, Length);
+            try
             {
-                byte* basePtr = null;
-                try
-                {
-                    accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref basePtr);
-                    System.Buffer.MemoryCopy(basePtr + accessor.PointerOffset + Offset, (void*)Buffer, count, count);
-                    BytesTransferred = count;
-                }
-                finally
-                {
-                    if (basePtr != null)
-                    {
-                        accessor.SafeMemoryMappedViewHandle.ReleasePointer();
-                    }
-                }
+                BytesTransferred = Win32RandomAccess.Read(
+                    handle,
+                    Buffer,
+                    count,
+                    fileOffset + Offset);
+                return STATUS_SUCCESS;
             }
-            return STATUS_SUCCESS;
+            catch (Win32Exception win32ex)
+            {
+                return NtStatusFromWin32((uint)win32ex.NativeErrorCode);
+            }
+            catch (ObjectDisposedException)
+            {
+                return STATUS_INVALID_HANDLE;
+            }
+            catch (Exception ex) 
+            {
+                _fsMgr.LogException(ex);
+                return STATUS_UNEXPECTED_IO_ERROR;
+            }
         }
 
         public override void Close(object FileNode, object FileDesc)
         {
-            if (FileDesc != null && FileDesc is MemoryMappedViewAccessor accessor)
+            if (FileDesc is not null && FileDesc is SafeFileHandle handle)
             {
-                accessor.Dispose();
+                handle.Dispose();
             }
         }
 
         public override int GetFileInfo(object FileNode, object FileDesc, out Fsp.Interop.FileInfo FileInfo)
         {
-            FileInfo = default;
-            if (FileNode == null)
+            FileInfo = default!;
+            if (FileNode is null)
             {
-                return STATUS_DATA_ERROR;
+                return STATUS_INVALID_PARAMETER_1;
             }
-            FileInfo = GetFileInfoFromNode((FileNode)FileNode, FileNode is FileNode.DirectoryView);
-            return STATUS_SUCCESS;
+            if (FileNode is TFileEntry fileNode)
+            {
+                FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileNode);
+                return STATUS_SUCCESS;
+            }
+            if (FileNode is TDirectoryView dirNode)
+            {
+                FileInfo = _fsMgr.GetFileInfoFromDirectoryView(dirNode);
+                return STATUS_SUCCESS;
+            }
+            return STATUS_OBJECT_TYPE_MISMATCH;
         }
 
         public override int GetSecurity(object FileNode, object FileDesc, ref byte[] SecurityDescriptor)
         {
-            if (FileNode == null)
+            if (FileNode is null)
             {
-                return STATUS_DATA_ERROR;
+                return STATUS_INVALID_PARAMETER_1;
             }
-            SecurityDescriptor = FileNode is FileNode.FileEntry ? SecurityUtils.ReadOnlyFileDescriptor : SecurityUtils.ReadOnlyDirectoryDescriptor;
-            return STATUS_SUCCESS;
+            if (FileNode is TFileEntry)
+            {
+                SecurityDescriptor = _fsMgr.GetSecurity(false);
+                return STATUS_SUCCESS;
+            }
+            if (FileNode is TDirectoryView)
+            {
+                SecurityDescriptor = _fsMgr.GetSecurity(true);
+                return STATUS_SUCCESS;
+            }
+            return STATUS_OBJECT_TYPE_MISMATCH;
         }
 
         public override bool ReadDirectoryEntry(
-            object FileNode, object FileDesc, 
-            string Pattern, string Marker, ref object Context, 
+            object FileNode, object FileDesc,
+            string Pattern, string Marker, ref object Context,
             out string FileName, out Fsp.Interop.FileInfo FileInfo)
         {
             FileName = default!;
-            FileInfo = default;
-            if (FileNode == null || FileNode is not FileNode.DirectoryView dirView)
+            FileInfo = default!;
+            if (FileNode is null || FileNode is not TDirectoryView dirView)
             {
                 return false;
             }
-            if (Context == null)
+            if (Context is null)
             {
-                Pattern ??= "*";
                 int fileNameIndex = 0;
-                if (Marker != null)
+                if (Marker is not null)
                 {
-                    fileNameIndex = Array.BinarySearch(dirView.EntryNames, Marker, StringComparer.Ordinal.WithNaturalSort());
-                    if (fileNameIndex >= 0)
-                    {
-                        ++fileNameIndex;
-                    }
-                    else
-                    {
-                        fileNameIndex = ~fileNameIndex;
-                    }
+                    fileNameIndex = dirView.GetEntryNameIndex(Marker);
                 }
                 var iter =
-                    from index in Enumerable.Range(fileNameIndex, dirView.EntryNames.Length - fileNameIndex)
-                    where dirView.DirectoryFlags[index] || FileSystemName.MatchesWin32Expression(Pattern, dirView.EntryNames[index], false)
+                    from index in Enumerable.Range(fileNameIndex, dirView.GetEntryCount() - fileNameIndex)
+                    where Pattern is null || dirView.CheckEntryMatch(index, Pattern)
                     select index;
                 Context = iter.GetEnumerator();
             }
@@ -256,25 +244,62 @@ namespace ROSegVFS.Core
             }
             if (indexIter.MoveNext())
             {
-                var index = indexIter.Current;
-                FileName = dirView.EntryNames[index];
-                var isDirecory = dirView.DirectoryFlags[index];
-                FileNode node = isDirecory ? dirView.Dirs[FileName] : dirView.Files[FileName];
-                FileInfo = GetFileInfoFromNode(node, isDirecory);
+                int index = indexIter.Current;
+                var (entryName, isDirectory) = dirView.GetEntryInfo(index);
+                FileName = entryName;
+                if (isDirectory)
+                {
+                    var subDirView = dirView.GetSubDirectoryView(entryName);
+                    FileInfo = _fsMgr.GetFileInfoFromDirectoryView(subDirView);
+                }
+                else
+                {
+                    var fileEntry = dirView.GetFileEntry(entryName);
+                    FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileEntry);
+                }
                 return true;
             }
-            return false;
+            else
+            {
+                return false;
+            }
         }
 
         public override void Unmounted(object Host)
         {
-            foreach (var mmfMap in hostFileMap.Values)
-            {
-                foreach (var mmf in mmfMap.Values)
-                {
-                    mmf.Dispose();
-                }
-            }
+            _fsMgr.OnUnmounted(Host);
+        }
+
+        public override int Create(
+            string FileName, uint CreateOptions, uint GrantedAccess, uint FileAttributes, 
+            byte[] SecurityDescriptor, ulong AllocationSize, 
+            out object FileNode, out object FileDesc, out Fsp.Interop.FileInfo FileInfo, out string NormalizedName)
+        {
+            FileNode = default!;
+            FileDesc = default!;
+            FileInfo = default!;
+            NormalizedName = default!;
+            return STATUS_ACCESS_DENIED;
+        }
+
+        public override int Write(
+            object FileNode, object FileDesc, IntPtr Buffer, ulong Offset, uint Length, 
+            bool WriteToEndOfFile, bool ConstrainedIo, 
+            out uint BytesTransferred, out Fsp.Interop.FileInfo FileInfo)
+        {
+            BytesTransferred = 0;
+            FileInfo = default!;
+            return STATUS_ACCESS_DENIED;
+        }
+
+        public override int Rename(object FileNode, object FileDesc, string FileName, string NewFileName, bool ReplaceIfExists)
+        {
+            return STATUS_ACCESS_DENIED;
+        }
+
+        public override int SetDelete(object FileNode, object FileDesc, string FileName, bool DeleteFile)
+        {
+            return STATUS_ACCESS_DENIED;
         }
     }
 }
