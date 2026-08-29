@@ -1,7 +1,7 @@
 ﻿namespace ROVFS.Data
 {
     public abstract class DirectoryViewBase<TFileEntry, TDirectoryView> : FileSystemNode
-        where TFileEntry : FileEntryBase
+        where TFileEntry : FileSystemNode
         where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
     {
         public DirectoryViewBase(ulong indexNumber) : base(indexNumber)

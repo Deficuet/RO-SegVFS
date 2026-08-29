@@ -2,9 +2,10 @@
 
 namespace ROVFS.Data
 {
-    public interface IFileSystemDataManager<TFileEntry, TDirectoryView>
-        where TFileEntry : FileEntryBase
+    public interface IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext>
+        where TFileEntry : FileSystemNode
         where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
+        where TFileContext : notnull
     {
         bool TryCheckNodeExists(string fullPath, out bool isDirectory);
         bool TryResolveFile(string fullPath, out TFileEntry node);
@@ -16,7 +17,8 @@ namespace ROVFS.Data
         ulong GetTotalSize();
         string GetVolumeLabel();
         byte[] GetSecurity(bool isDirectory);
-        bool TryGetFileHandle(TFileEntry entry, out SafeFileHandle handle, out int status);
+        bool TryGetFileContext(TFileEntry entry, out TFileContext handle, out int status);
+        int ReadFile(TFileEntry entry, TFileContext context, IntPtr Buffer, ulong Offset, uint Length, out uint BytesTransferred);
         void OnUnmounted(object host);
     }
 }

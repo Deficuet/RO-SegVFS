@@ -2,14 +2,13 @@
 using Fsp.Interop;
 using Microsoft.Win32.SafeHandles;
 using ROVFS.Data;
-using ROVFS.Utils;
-using System.ComponentModel;
 
 namespace ROVFS.Core
 {
-    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView> : FileSystemBase
-        where TFileEntry : FileEntryBase
+    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView, TFileContext> : FileSystemBase
+        where TFileEntry : FileSystemNode
         where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
+        where TFileContext : notnull
     {
         private const int ALLOCATION_UNIT = 4096;
 
@@ -18,9 +17,9 @@ namespace ROVFS.Core
             return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
         }
 
-        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView> _fsMgr;
+        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext> _fsMgr;
 
-        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView> fileSystemManager)
+        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext> fileSystemManager)
         {
             _fsMgr = fileSystemManager;
         }
@@ -101,9 +100,9 @@ namespace ROVFS.Core
             {
                 FileNode = fileNode;
                 FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileNode);
-                if (_fsMgr.TryGetFileHandle(fileNode, out var handle, out var status))
+                if (_fsMgr.TryGetFileContext(fileNode, out var context, out var status))
                 {
-                    FileDesc = handle;
+                    FileDesc = context;
                     return STATUS_SUCCESS;
                 }
                 else
@@ -128,43 +127,11 @@ namespace ROVFS.Core
             {
                 return STATUS_INVALID_PARAMETER;
             }
-            if (FileNode is not TFileEntry entry || FileDesc is not SafeFileHandle handle)
+            if (FileNode is not TFileEntry entry || FileDesc is not TFileContext context)
             {
                 return STATUS_OBJECT_TYPE_MISMATCH;
             }
-            if (handle.IsInvalid || handle.IsClosed)
-            {
-                return STATUS_INVALID_HANDLE;
-            }
-            ulong fileSize = (ulong)entry.GetFileSize();
-            ulong fileOffset = (ulong)entry.GetFileOffset();
-            if (Offset >= fileSize)
-            {
-                return STATUS_SUCCESS;
-            }
-            var count = (uint)Math.Min(fileSize - Offset, Length);
-            try
-            {
-                BytesTransferred = Win32RandomAccess.Read(
-                    handle,
-                    Buffer,
-                    count,
-                    fileOffset + Offset);
-                return STATUS_SUCCESS;
-            }
-            catch (Win32Exception win32ex)
-            {
-                return NtStatusFromWin32((uint)win32ex.NativeErrorCode);
-            }
-            catch (ObjectDisposedException)
-            {
-                return STATUS_INVALID_HANDLE;
-            }
-            catch (Exception ex) 
-            {
-                _fsMgr.LogException(ex);
-                return STATUS_UNEXPECTED_IO_ERROR;
-            }
+            return _fsMgr.ReadFile(entry, context, Buffer, Offset, Length, out BytesTransferred);
         }
 
         public override void Close(object FileNode, object FileDesc)

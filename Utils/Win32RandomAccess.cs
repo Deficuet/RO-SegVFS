@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace ROVFS.Utils
 {
-    internal static class Win32RandomAccess
+    public static class Win32RandomAccess
     {
         private const uint GENERIC_READ = 0x80000000;
 
