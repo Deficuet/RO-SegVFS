@@ -1,18 +1,20 @@
-﻿namespace ROVFS.Data
+﻿using System;
+using System.Collections.Generic;
+
+namespace ROVFS.Data
 {
-    public abstract class DirectoryViewBase<TFileEntry, TDirectoryView> : FileSystemNode
+    public abstract class DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey> : FileSystemNode
         where TFileEntry : FileSystemNode
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
+        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
+        where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         public DirectoryViewBase(ulong indexNumber) : base(indexNumber)
         {
         }
 
-        public abstract (string entryName, bool isDirectory) GetEntryInfo(int entryIndex);
-        public abstract int GetEntryNameIndex(string entryName);
-        public abstract int GetEntryCount();
-        public abstract bool CheckEntryMatch(int entryIndex, string pattern);
-        public abstract TFileEntry GetFileEntry(string entryName);
-        public abstract TDirectoryView GetSubDirectoryView(string entryName);
+        public abstract IEnumerable<(TEntryKey entryKey, bool isDirectory)> GetEntryInfoEnumerable(string? marker, string pattern);
+        public abstract string GetEntryName(TEntryKey entryKey);
+        public abstract TFileEntry GetFileEntry(TEntryKey entryKey);
+        public abstract TDirectoryView GetSubDirectoryView(TEntryKey entryKey);
     }
 }

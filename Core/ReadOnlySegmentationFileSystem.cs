@@ -9,10 +9,11 @@ using System.Linq;
 
 namespace ROVFS.Core
 {
-    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView, TFileContext> : FileSystemBase
+    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView, TFileContext, TEntryKey> : FileSystemBase
         where TFileEntry : FileSystemNode
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
+        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
+        where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         private const int ALLOCATION_UNIT = 4096;
 
@@ -21,9 +22,9 @@ namespace ROVFS.Core
             return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
         }
 
-        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext> _fsMgr;
+        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
 
-        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext> fileSystemManager)
+        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
         {
             _fsMgr = fileSystemManager;
         }
@@ -198,34 +199,24 @@ namespace ROVFS.Core
             }
             if (Context is null)
             {
-                int fileNameIndex = 0;
-                if (Marker is not null)
-                {
-                    fileNameIndex = dirView.GetEntryNameIndex(Marker);
-                }
-                var iter =
-                    from index in Enumerable.Range(fileNameIndex, dirView.GetEntryCount() - fileNameIndex)
-                    where Pattern is null || dirView.CheckEntryMatch(index, Pattern)
-                    select index;
-                Context = iter.GetEnumerator();
+                Context = dirView.GetEntryInfoEnumerable(Marker, Pattern).GetEnumerator();
             }
-            if (Context is not IEnumerator<int> indexIter)
+            if (Context is not IEnumerator<(TEntryKey entryKey, bool isDirectory)> entryIter)
             {
                 return false;
             }
-            if (indexIter.MoveNext())
+            if (entryIter.MoveNext())
             {
-                int index = indexIter.Current;
-                var (entryName, isDirectory) = dirView.GetEntryInfo(index);
-                FileName = entryName;
+                var (entryKey, isDirectory) = entryIter.Current;
+                FileName = dirView.GetEntryName(entryKey);
                 if (isDirectory)
                 {
-                    var subDirView = dirView.GetSubDirectoryView(entryName);
+                    var subDirView = dirView.GetSubDirectoryView(entryKey);
                     FileInfo = _fsMgr.GetFileInfoFromDirectoryView(subDirView);
                 }
                 else
                 {
-                    var fileEntry = dirView.GetFileEntry(entryName);
+                    var fileEntry = dirView.GetFileEntry(entryKey);
                     FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileEntry);
                 }
                 return true;

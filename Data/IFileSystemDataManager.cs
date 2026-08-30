@@ -2,10 +2,11 @@
 
 namespace ROVFS.Data
 {
-    public interface IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext>
+    public interface IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey>
         where TFileEntry : FileSystemNode
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView>
+        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
+        where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         bool TryCheckNodeExists(string fullPath, out bool isDirectory);
         bool TryResolveFile(string fullPath, out TFileEntry node);
