@@ -11,7 +11,7 @@
     <Title>Deficuet.ROVFS</Title>
     <Authors>Deficuet</Authors>
     <Company></Company>
-    <Version>0.0.1-alpha.1</Version>
+    <Version>0.0.1-alpha.2</Version>
     <Description>Read-only virtual file system template based on WinFsp.</Description>
     <PackageProjectUrl>https://github.com/Deficuet/ROVFS</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
