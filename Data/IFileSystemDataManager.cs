@@ -3,8 +3,8 @@
 namespace ROVFS.Data
 {
     public interface IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey>
-        where TFileEntry : FileSystemNode
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
+        where TFileEntry : notnull, FileSystemNode
+        where TDirectoryView : notnull, DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {

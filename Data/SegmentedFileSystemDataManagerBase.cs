@@ -9,8 +9,8 @@ namespace ROVFS.Data
 {
     public abstract class SegmentedFileSystemDataManagerBase<TFileEntry, TDirectoryView, TEntryKey>
         : IFileSystemDataManager<TFileEntry, TDirectoryView, SafeFileHandle, TEntryKey>
-        where TFileEntry : SegmentedFileEntryBase
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
+        where TFileEntry : notnull, SegmentedFileEntryBase
+        where TDirectoryView : notnull, DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         public int ReadFile(

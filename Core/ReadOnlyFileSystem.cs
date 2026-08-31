@@ -10,8 +10,8 @@ using System.IO;
 namespace ROVFS.Core
 {
     public class ReadOnlyFileSystem<TFileEntry, TDirectoryView, TFileContext, TEntryKey> : FileSystemBase
-        where TFileEntry : FileSystemNode
-        where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
+        where TFileEntry : notnull, FileSystemNode
+        where TDirectoryView : notnull, DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {
