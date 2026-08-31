@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace ROVFS.Core
 {
-    public class ReadOnlySegmentationFileSystem<TFileEntry, TDirectoryView, TFileContext, TEntryKey> : FileSystemBase
+    public class ReadOnlyFileSystem<TFileEntry, TDirectoryView, TFileContext, TEntryKey> : FileSystemBase
         where TFileEntry : FileSystemNode
         where TDirectoryView : DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
@@ -24,7 +24,7 @@ namespace ROVFS.Core
 
         private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
 
-        public ReadOnlySegmentationFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
+        public ReadOnlyFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
         {
             _fsMgr = fileSystemManager;
         }
