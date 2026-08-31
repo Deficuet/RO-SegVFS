@@ -2,10 +2,10 @@
 using Fsp.Interop;
 using Microsoft.Win32.SafeHandles;
 using ROVFS.Data;
+using ROVFS.Utils;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace ROVFS.Core
 {
@@ -18,11 +18,6 @@ namespace ROVFS.Core
         private const int ALLOCATION_UNIT = 4096;
 
         private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
-
-        public static FileAttributes GetFileAttributes(bool isDirectory)
-        {
-            return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
-        }
 
         public ReadOnlyFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
         {
@@ -81,7 +76,7 @@ namespace ROVFS.Core
                 FileAttributes = 0;
                 return STATUS_OBJECT_NAME_NOT_FOUND;
             }
-            FileAttributes = (uint)GetFileAttributes(isDirectory);
+            FileAttributes = (uint)FileSystemUtils.GetFileAttributes(isDirectory);
             if (SecurityDescriptor != null)
             {
                 SecurityDescriptor = _fsMgr.GetSecurity(isDirectory);
