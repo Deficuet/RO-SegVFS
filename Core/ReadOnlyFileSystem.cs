@@ -17,12 +17,12 @@ namespace ROVFS.Core
     {
         private const int ALLOCATION_UNIT = 4096;
 
-        private static FileAttributes GetFileAttributes(bool isDirectory)
+        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
+
+        public static FileAttributes GetFileAttributes(bool isDirectory)
         {
             return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
         }
-
-        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
 
         public ReadOnlyFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
         {
