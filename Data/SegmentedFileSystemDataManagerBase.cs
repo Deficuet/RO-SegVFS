@@ -50,6 +50,14 @@ namespace ROVFS.Data
             }
         }
 
+        public void CloseContext(object entry, object context)
+        {
+            if (context is SafeFileHandle handle && !handle.IsInvalid && !handle.IsClosed)
+            {
+                handle.Dispose();
+            }
+        }
+
         public abstract FileInfo GetFileInfoFromDirectoryView(TDirectoryView directoryView);
         public abstract FileInfo GetFileInfoFromFileEntry(TFileEntry fileEntry);
         public abstract byte[] GetSecurity(bool isDirectory);

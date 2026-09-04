@@ -1,6 +1,5 @@
 ﻿using Fsp;
 using Fsp.Interop;
-using Microsoft.Win32.SafeHandles;
 using ROVFS.Data;
 using ROVFS.Utils;
 using System;
@@ -136,10 +135,7 @@ namespace ROVFS.Core
 
         public override void Close(object FileNode, object FileDesc)
         {
-            if (FileDesc is not null && FileDesc is SafeFileHandle handle)
-            {
-                handle.Dispose();
-            }
+            _fsMgr.CloseContext(FileNode, FileDesc);
         }
 
         public override int GetFileInfo(object FileNode, object FileDesc, out Fsp.Interop.FileInfo FileInfo)

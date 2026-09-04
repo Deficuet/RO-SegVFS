@@ -9,7 +9,7 @@ namespace ROVFS.Data
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         bool TryCheckNodeExists(string fullPath, out bool isDirectory);
-        bool TryResolveFile(string fullPath, out TFileEntry node);
+        bool TryResolveFile(string fullPath, out TFileEntry fileEntry);
         bool TryResolveDirectory(string fullPath, out TDirectoryView directoryView);
         Fsp.Interop.FileInfo GetFileInfoFromFileEntry(TFileEntry fileEntry);
         Fsp.Interop.FileInfo GetFileInfoFromDirectoryView(TDirectoryView directoryView);
@@ -20,6 +20,7 @@ namespace ROVFS.Data
         byte[] GetSecurity(bool isDirectory);
         bool TryGetFileContext(TFileEntry entry, out TFileContext handle, out int status);
         int ReadFile(TFileEntry entry, TFileContext context, IntPtr Buffer, ulong Offset, uint Length, out uint BytesTransferred);
+        void CloseContext(object entry, object context);
         void OnUnmounted(object host);
     }
 }
