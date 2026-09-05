@@ -14,7 +14,7 @@ namespace ROVFS.Data
 
         public abstract IEnumerable<(TEntryKey entryKey, bool isDirectory)> GetEntryInfoEnumerable(string? marker, string pattern);
         public abstract string GetEntryName(TEntryKey entryKey);
-        public abstract TFileEntry GetFileEntry(TEntryKey entryKey);
-        public abstract TDirectoryView GetSubDirectoryView(TEntryKey entryKey);
+        public abstract bool TryGetFileEntry(TEntryKey entryKey, out TFileEntry entry);
+        public abstract bool TryGetSubDirectoryView(TEntryKey entryKey, out TDirectoryView directoryView);
     }
 }

@@ -202,15 +202,21 @@ namespace ROVFS.Core
                 FileName = dirView.GetEntryName(entryKey);
                 if (isDirectory)
                 {
-                    var subDirView = dirView.GetSubDirectoryView(entryKey);
-                    FileInfo = _fsMgr.GetFileInfoFromDirectoryView(subDirView);
+                    if (dirView.TryGetSubDirectoryView(entryKey, out var subDirView))
+                    {
+                        FileInfo = _fsMgr.GetFileInfoFromDirectoryView(subDirView);
+                        return true;
+                    }
                 }
                 else
                 {
-                    var fileEntry = dirView.GetFileEntry(entryKey);
-                    FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileEntry);
+                    if (dirView.TryGetFileEntry(entryKey, out var fileEntry))
+                    {
+                        FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileEntry);
+                        return true;
+                    }
                 }
-                return true;
+                return false;
             }
             else
             {
