@@ -11,6 +11,10 @@ namespace ROVFS.Utils
     {
         private const uint GENERIC_READ = 0x80000000;
 
+        // dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED;
+        // FileOptions.Asynchronous equals FILE_FLAG_OVERLAPPED (0x40000000).
+        private const uint OpenFlagsAndAttributes = (uint)FileAttributes.Normal | (uint)FileOptions.Asynchronous;
+
         [DllImport(
             "kernel32.dll",
             EntryPoint = "CreateFileW",
@@ -24,7 +28,7 @@ namespace ROVFS.Utils
             FileShare dwShareMode,
             IntPtr lpSecurityAttributes,
             FileMode dwCreationDisposition,
-            FileAttributes dwFlagsAndAttributes,
+            uint dwFlagsAndAttributes,
             IntPtr hTemplateFile);
 
         [DllImport(
@@ -40,6 +44,11 @@ namespace ROVFS.Utils
             out uint lpNumberOfBytesRead,
             NativeOverlapped* lpOverlapped);
 
+        /// <summary>
+        /// Opens the backing physical file for read-only access. The handle is created with
+        /// FILE_FLAG_OVERLAPPED, which is required for concurrent random reads on the same handle
+        /// (Read always specifies the offset via OVERLAPPED and never relies on the shared file pointer).
+        /// </summary>
         public static SafeFileHandle OpenFileReadOnly(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
@@ -49,7 +58,7 @@ namespace ROVFS.Utils
                 FileShare.Read | FileShare.Write | FileShare.Delete,
                 IntPtr.Zero,
                 FileMode.Open,
-                FileAttributes.Normal,
+                OpenFlagsAndAttributes,
                 IntPtr.Zero);
             if (handle.IsInvalid)
             {

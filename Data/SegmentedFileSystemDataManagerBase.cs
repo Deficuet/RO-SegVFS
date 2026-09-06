@@ -7,10 +7,11 @@ using System.ComponentModel;
 
 namespace ROVFS.Data
 {
-    public abstract class SegmentedFileSystemDataManagerBase<TFileEntry, TDirectoryView, TEntryKey>
-        : IFileSystemDataManager<TFileEntry, TDirectoryView, SafeFileHandle, TEntryKey>
+    public abstract class SegmentedFileSystemDataManagerBase<TFileEntry, TDirectoryView, TDirectoryContext, TEntryKey>
+        : IFileSystemDataManager<TFileEntry, TDirectoryView, SafeFileHandle, TDirectoryContext, TEntryKey>
         where TFileEntry : notnull, SegmentedFileEntryBase
         where TDirectoryView : notnull, DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
+        where TDirectoryContext : notnull
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         public int ReadFile(
@@ -23,12 +24,12 @@ namespace ROVFS.Data
             {
                 return FileSystemBase.STATUS_INVALID_HANDLE;
             }
-            var fileSize = entry.GetFileSize();
+            var fileSize = entry.FileSize;
             if (Offset >= fileSize)
             {
                 return FileSystemBase.STATUS_END_OF_FILE;
             }
-            var fileOffset = entry.GetFileOffset();
+            var fileOffset = entry.BackingFileOffset;
             uint count = (uint)Math.Min(Length, fileSize - Offset);
             try
             {
@@ -70,5 +71,7 @@ namespace ROVFS.Data
         public abstract bool TryGetFileContext(TFileEntry entry, out SafeFileHandle handle, out int status);
         public abstract bool TryResolveDirectory(string fullPath, out TDirectoryView directoryView);
         public abstract bool TryResolveFile(string fullPath, out TFileEntry node);
+        public abstract TDirectoryContext CreateDirectoryContext(TDirectoryView directoryView, string directoryPath);
+        public abstract string GetChildFullPath(TDirectoryContext directoryContext, string entryName);
     }
 }

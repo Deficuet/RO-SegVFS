@@ -4,21 +4,33 @@ using ROVFS.Data;
 using ROVFS.Utils;
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Security.AccessControl;
 
 namespace ROVFS.Core
 {
-    public class ReadOnlyFileSystem<TFileEntry, TDirectoryView, TFileContext, TEntryKey> : FileSystemBase
+    public class ReadOnlyFileSystem<TFileEntry, TDirectoryView, TFileContext, TDirectoryContext, TEntryKey> : FileSystemBase
         where TFileEntry : notnull, FileSystemNode
         where TDirectoryView : notnull, DirectoryViewBase<TFileEntry, TDirectoryView, TEntryKey>
         where TFileContext : notnull
+        where TDirectoryContext : notnull
         where TEntryKey : notnull, IEquatable<TEntryKey>
     {
         private const int ALLOCATION_UNIT = 4096;
 
-        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> _fsMgr;
+        // NT specific access bits that imply intent to modify; the kernel maps
+        // GENERIC_READ/GENERIC_WRITE to specific bits before they reach user mode.
+        private const uint WriteAccessMask =
+            (uint)(FileSystemRights.WriteData |                   // FILE_WRITE_DATA / FILE_ADD_FILE
+                   FileSystemRights.AppendData |                  // FILE_APPEND_DATA / FILE_ADD_SUBDIRECTORY
+                   FileSystemRights.WriteExtendedAttributes |     // FILE_WRITE_EA
+                   FileSystemRights.WriteAttributes |             // FILE_WRITE_ATTRIBUTES
+                   FileSystemRights.Delete |                      // DELETE
+                   FileSystemRights.ChangePermissions |           // WRITE_DAC
+                   FileSystemRights.TakeOwnership);               // WRITE_OWNER
 
-        public ReadOnlyFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TEntryKey> fileSystemManager)
+        private readonly IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TDirectoryContext, TEntryKey> _fsMgr;
+
+        public ReadOnlyFileSystem(IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TDirectoryContext, TEntryKey> fileSystemManager)
         {
             _fsMgr = fileSystemManager;
         }
@@ -44,14 +56,14 @@ namespace ROVFS.Core
             host.SectorSize = ALLOCATION_UNIT;
             host.SectorsPerAllocationUnit = 1;
             host.MaxComponentLength = 255;
-            host.FileInfoTimeout = 1000;
-            host.CaseSensitiveSearch = true;
+            host.FileInfoTimeout = 60000;
+            host.CaseSensitiveSearch = false;
             host.CasePreservedNames = true;
             host.UnicodeOnDisk = true;
             host.PersistentAcls = true;
             host.PostCleanupWhenModifiedOnly = true;
             host.PassQueryDirectoryPattern = true;
-            host.FlushAndPurgeOnCleanup = true;
+            host.FlushAndPurgeOnCleanup = false;
             host.VolumeCreationTime = _fsMgr.GetVolumeCreationTime();
             host.VolumeSerialNumber = 0;
             return STATUS_SUCCESS;
@@ -91,7 +103,7 @@ namespace ROVFS.Core
             FileDesc = default!;
             FileInfo = default!;
             NormalizedName = default!;
-            if ((GrantedAccess & (uint)FileAccess.Write) != 0)
+            if ((GrantedAccess & WriteAccessMask) != 0)
             {
                 return STATUS_ACCESS_DENIED;
             }
@@ -113,10 +125,10 @@ namespace ROVFS.Core
             {
                 FileNode = dirView;
                 FileInfo = _fsMgr.GetFileInfoFromDirectoryView(dirView);
-                FileDesc = null!;
+                FileDesc = _fsMgr.CreateDirectoryContext(dirView, FileName);
                 return STATUS_SUCCESS;
             }
-            return STATUS_OBJECTID_NOT_FOUND;
+            return STATUS_OBJECT_NAME_NOT_FOUND;
         }
 
         public override int Read(object FileNode, object FileDesc, IntPtr Buffer, ulong Offset, uint Length, out uint BytesTransferred)
@@ -184,25 +196,27 @@ namespace ROVFS.Core
         {
             FileName = default!;
             FileInfo = default!;
-            if (FileNode is null || FileNode is not TDirectoryView dirView)
+            if (FileNode is not TDirectoryView dirView)
             {
                 return false;
             }
-            if (Context is null)
+            if (FileDesc is not TDirectoryContext dirContext)
             {
-                Context = dirView.GetEntryInfoEnumerable(Marker, Pattern).GetEnumerator();
+                return false;
             }
+            Context ??= dirView.GetEntryInfoEnumerable(Marker, Pattern).GetEnumerator();
             if (Context is not IEnumerator<(TEntryKey entryKey, bool isDirectory)> entryIter)
             {
                 return false;
             }
-            if (entryIter.MoveNext())
+            while (entryIter.MoveNext())
             {
                 var (entryKey, isDirectory) = entryIter.Current;
                 FileName = dirView.GetEntryName(entryKey);
+                var fullPath = _fsMgr.GetChildFullPath(dirContext, FileName);
                 if (isDirectory)
                 {
-                    if (dirView.TryGetSubDirectoryView(entryKey, out var subDirView))
+                    if (_fsMgr.TryResolveDirectory(fullPath, out var subDirView))
                     {
                         FileInfo = _fsMgr.GetFileInfoFromDirectoryView(subDirView);
                         return true;
@@ -210,18 +224,14 @@ namespace ROVFS.Core
                 }
                 else
                 {
-                    if (dirView.TryGetFileEntry(entryKey, out var fileEntry))
+                    if (_fsMgr.TryResolveFile(fullPath, out var fileEntry))
                     {
                         FileInfo = _fsMgr.GetFileInfoFromFileEntry(fileEntry);
                         return true;
                     }
                 }
-                return false;
             }
-            else
-            {
-                return false;
-            }
+            return false;
         }
 
         public override void Unmounted(object Host)

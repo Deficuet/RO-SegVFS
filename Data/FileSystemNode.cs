@@ -2,11 +2,5 @@
 {
     public abstract class FileSystemNode
     {
-        public ulong IndexNumber;
-
-        protected FileSystemNode(ulong indexNumber)
-        {
-            IndexNumber = indexNumber;
-        }
     }
 }

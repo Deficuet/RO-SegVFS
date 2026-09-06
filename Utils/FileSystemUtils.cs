@@ -7,7 +7,7 @@ namespace ROVFS.Utils
     {
         public static FileAttributes GetFileAttributes(bool isDirectory)
         {
-            return isDirectory ? FileAttributes.Directory : FileAttributes.Normal;
+            return isDirectory ? FileAttributes.Directory : FileAttributes.Normal | FileAttributes.ReadOnly;
         }
 
         private const string ReadOnlyFileDescriptorString = "O:SYG:SYD:(A;;FR;;;AU)(A;;FA;;;SY)(A;;FA;;;BA)";

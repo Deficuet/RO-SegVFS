@@ -2,11 +2,15 @@
 {
     public abstract class SegmentedFileEntryBase : FileSystemNode
     {
-        protected SegmentedFileEntryBase(ulong indexNumber) : base(indexNumber)
-        {
-        }
+        /// <summary>
+        /// The base offset of this segment within the backing physical file
+        /// (the physical offset that virtual file offset 0 maps to).
+        /// </summary>
+        public abstract ulong BackingFileOffset { get; }
 
-        public abstract ulong GetFileOffset();
-        public abstract ulong GetFileSize();
+        /// <summary>
+        /// The virtual file size presented by this segment.
+        /// </summary>
+        public abstract ulong FileSize { get; }
     }
 }
