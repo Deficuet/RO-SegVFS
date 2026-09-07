@@ -18,7 +18,7 @@ namespace ROVFS.Data
         /// enumeration; null means starting from the beginning.</param>
         /// <param name="pattern">The directory enumeration wildcard; non-null only when
         /// host.PassQueryDirectoryPattern is true.</param>
-        public abstract IEnumerable<(TEntryKey entryKey, bool isDirectory)> GetEntryInfoEnumerable(string? marker, string pattern);
+        public abstract IEnumerable<EntryInfo<TEntryKey>> GetEntryInfoEnumerable(string? marker, string pattern);
 
         public abstract string GetEntryName(TEntryKey entryKey);
     }

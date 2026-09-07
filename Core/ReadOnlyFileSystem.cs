@@ -205,7 +205,7 @@ namespace ROVFS.Core
                 return false;
             }
             Context ??= dirView.GetEntryInfoEnumerable(Marker, Pattern).GetEnumerator();
-            if (Context is not IEnumerator<(TEntryKey entryKey, bool isDirectory)> entryIter)
+            if (Context is not IEnumerator<EntryInfo<TEntryKey>> entryIter)
             {
                 return false;
             }
