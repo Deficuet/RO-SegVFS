@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -11,7 +11,7 @@
     <Title>Deficuet.ROVFS</Title>
     <Authors>Deficuet</Authors>
     <Company></Company>
-    <Version>0.0.1-alpha.12</Version>
+    <Version>0.0.1-alpha.15</Version>
     <Description>Read-only virtual file system template based on WinFsp.</Description>
     <PackageProjectUrl>https://github.com/Deficuet/ROVFS</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <PackageReference Include="winfsp.net" Version="2.1.25156" />
+    <PackageReference Include="System.Memory" Version="4.6.3" />
   </ItemGroup>
 
   <ItemGroup>

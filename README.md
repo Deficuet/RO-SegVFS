@@ -1,6 +1,6 @@
 # ROVFS — Read Only Virtual File System
 
-A read-only virtual file system framework for Windows, built on [WinFsp](https://github.com/winfsp/winfsp) via `winfsp.net`. Targets `netstandard2.1`, so Unity 2022+ projects can consume it directly.
+A read-only virtual file system framework for Windows, built on [WinFsp](https://github.com/winfsp/winfsp) via `winfsp.net`. Targets `netstandard2.0`, so Unity 2022+ projects can consume it directly.
 
 `ReadOnlyFileSystem` implements the read half of a WinFsp file system and delegates all data access to a user-supplied data manager. All write operations (`Create`, `Write`, `Rename`, `SetDelete`) are rejected, and `Open` denies every write-related NT access bit.
 
@@ -16,6 +16,7 @@ A read-only virtual file system framework for Windows, built on [WinFsp](https:/
 | `IFileSystemDataManager<TFileEntry, TDirectoryView, TFileContext, TDirectoryContext, TEntryKey>` | The contract implementers fill in: path resolution, file contexts, FileInfo assembly, security, volume info, logging. |
 | `SegmentedFileSystemDataManagerBase` | A ready-made data manager base whose file contexts are `SafeFileHandle`s; reads go through `Win32RandomAccess`. |
 | `Win32RandomAccess` | P/Invoke helpers: `CreateFileW` with `FILE_FLAG_OVERLAPPED` for concurrent random access, and offset-based `ReadFile` via an `OVERLAPPED`. |
+| `Win32PatternMatcher` | Win32 wildcard matching (`MatchesWin32Expression` / `TranslateWin32Expression`), ported from `System.IO.Enumeration.FileSystemName`, which is unavailable on `netstandard2.0`. |
 
 ## Contracts expected from implementations
 
@@ -33,3 +34,5 @@ A read-only virtual file system framework for Windows, built on [WinFsp](https:/
 
 - `winfsp.net` `2.1.25156`
   - The installed WinFsp must also be 2.1, otherwise the native dll versions do not match.
+- `System.Memory` `4.6.3`
+  - Provides the span types on `netstandard2.0`; consumers (e.g. Unity) must ship this dll as well.
